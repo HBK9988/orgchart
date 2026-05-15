@@ -1,0 +1,154 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  SUPER_USER
+}
+
+enum AuditAction {
+  CHART_CREATED
+  CHART_UPDATED
+  CHART_DELETED
+  CHART_PUBLISHED
+  CHART_ROLLED_BACK
+  NODE_CREATED
+  NODE_UPDATED
+  NODE_DELETED
+  USER_ROLE_CHANGED
+  USER_INVITED
+  USER_REMOVED
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  role          Role      @default(SUPER_USER)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts    Account[]
+  sessions    Session[]
+  auditLogs   AuditLog[]
+  chartAccess ChartAccess[]
+}
+
+model Chart {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String?
+  isPublished Boolean   @default(false)
+  publishedAt DateTime?
+  metadata    Json?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  nodes     Node[]
+  versions  ChartVersion[]
+  auditLogs AuditLog[]
+  access    ChartAccess[]
+}
+
+model Node {
+  id         String   @id @default(cuid())
+  chartId    String
+  parentId   String?
+  label      String
+  title      String?
+  department String?
+  email      String?
+  avatarUrl  String?
+  order      Int      @default(0)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  chart    Chart  @relation(fields: [chartId], references: [id], onDelete: Cascade)
+  parent   Node?  @relation("NodeChildren", fields: [parentId], references: [id])
+  children Node[] @relation("NodeChildren")
+}
+
+model ChartVersion {
+  id         String   @id @default(cuid())
+  chartId    String
+  versionNum Int
+  label      String?
+  snapshot   Json
+  createdAt  DateTime @default(now())
+
+  chart Chart @relation(fields: [chartId], references: [id], onDelete: Cascade)
+
+  @@unique([chartId, versionNum])
+}
+
+model ChartAccess {
+  id      String @id @default(cuid())
+  chartId String
+  userId  String
+  role    Role
+
+  chart Chart @relation(fields: [chartId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([chartId, userId])
+}
+
+model AuditLog {
+  id        String      @id @default(cuid())
+  userId    String?
+  chartId   String?
+  action    AuditAction
+  payload   Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime    @default(now())
+
+  user  User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  chart Chart? @relation(fields: [chartId], references: [id], onDelete: SetNull)
+}
